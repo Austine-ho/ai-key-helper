@@ -74,3 +74,100 @@ export const groqIllus = {
       btn(300, 182, 100, 'Done', '#e2e8f0', '#0f172a'),
   ),
 };
+
+export const geminiIllus = {
+  login: frame(
+    'aistudio.google.com/apikey',
+    txt(150, 80, '登入 Google 帳號', 18, '#0f172a', 700) +
+      `<rect x="140" y="100" width="200" height="28" rx="6" fill="#fff" stroke="#cbd5e1"/>` +
+      txt(150, 119, 'you@gmail.com', 12, '#94a3b8') +
+      btn(260, 140, 80, '繼續', '#1a73e8') +
+      `<rect x="60" y="180" width="360" height="56" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>` +
+      txt(76, 202, '第一次會跳出使用條款，看完勾選同意', 12, '#475569') +
+      `<rect x="76" y="212" width="12" height="12" rx="2" fill="#1a73e8"/>` +
+      txt(96, 222, '我同意 Gemini API 服務條款', 11, '#0f172a') +
+      hl(68, 206, 260, 24),
+  ),
+  create: frame(
+    'aistudio.google.com/apikey',
+    txt(30, 66, 'API Keys', 18, '#0f172a', 700) +
+      btn(330, 48, 130, '建立 API 金鑰', '#1a73e8') +
+      hl(322, 42, 146, 40) +
+      `<rect x="30" y="100" width="420" height="120" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>` +
+      txt(46, 126, '選擇專案（沒有的話選「建立新專案」）', 12, '#475569') +
+      `<rect x="46" y="138" width="250" height="26" rx="5" fill="#fff" stroke="#94a3b8"/>` +
+      txt(56, 155, 'Gemini Project', 12) +
+      btn(310, 137, 120, '建立金鑰', '#1a73e8'),
+  ),
+  copy: frame(
+    'aistudio.google.com/apikey',
+    `<rect x="60" y="56" width="360" height="160" rx="10" fill="#fff" stroke="#cbd5e1"/>` +
+      txt(80, 84, '已產生 API 金鑰', 15, '#0f172a', 700) +
+      `<rect x="80" y="104" width="240" height="30" rx="5" fill="#f1f5f9"/>` +
+      txt(90, 124, 'AIzaSyxxxxxxxxxxxxxxxx', 12, '#334155') +
+      btn(328, 105, 72, '複製', '#1a73e8') +
+      hl(320, 98, 88, 42) +
+      txt(80, 170, 'Gemini 的 Key 以 AIza 開頭', 11, '#64748b'),
+  ),
+};
+
+export const openrouterIllus = {
+  connect: frame(
+    'openrouter.ai/auth',
+    txt(120, 76, 'AI Key 小幫手 想要連結你的帳號', 15, '#0f172a', 700) +
+      txt(120, 100, '會建立一把專用的 API Key', 12, '#475569') +
+      btn(170, 130, 140, '授權 Authorize', '#6467f2') +
+      hl(162, 124, 156, 40) +
+      txt(120, 200, '還沒登入的話，先用 Google 或 Email 登入', 11, '#64748b'),
+  ),
+  models: frame(
+    'openrouter.ai/models?max_price=0',
+    txt(30, 64, 'Models（價格篩選：Free）', 15, '#0f172a', 700) +
+      [
+        'google/gemma-4-31b-it:free',
+        'nvidia/nemotron-3-ultra-550b-a55b:free',
+        'openrouter/free',
+      ]
+        .map((m, i) => `<rect x="30" y="${80 + i * 44}" width="420" height="36" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>` + txt(44, 103 + i * 44, m, 12, '#0f172a') + txt(390, 103 + i * 44, '$0', 12, '#059669', 700))
+        .join('') +
+      hl(24, 74, 432, 136),
+  ),
+};
+
+export const elevenIllus = {
+  signup: frame(
+    'elevenlabs.io/sign-up',
+    txt(170, 74, '建立免費帳號', 18, '#0f172a', 700) +
+      btn(150, 96, 180, '使用 Google 註冊', '#fff', '#0f172a') +
+      `<rect x="150" y="96" width="180" height="28" rx="6" fill="none" stroke="#cbd5e1"/>` +
+      `<rect x="150" y="138" width="180" height="26" rx="6" fill="#fff" stroke="#cbd5e1"/>` +
+      txt(160, 155, 'you@example.com', 11, '#94a3b8') +
+      btn(150, 172, 180, '註冊 Sign up', '#000') +
+      hl(142, 90, 196, 116),
+  ),
+  keys: frame(
+    'elevenlabs.io/app/api/api-keys',
+    `<rect x="1" y="31" width="120" height="228" fill="#f8fafc"/>` +
+      txt(16, 60, 'Home', 12, '#475569') +
+      txt(16, 88, 'Voices', 12, '#475569') +
+      txt(16, 116, 'Developers', 12, '#0f172a', 700) +
+      txt(26, 140, 'API Keys', 12, '#0f172a', 700) +
+      hl(8, 100, 106, 50) +
+      txt(140, 66, 'API Keys', 18, '#0f172a', 700) +
+      btn(330, 48, 130, '+ Create Key', '#000') +
+      hl(322, 42, 146, 40),
+  ),
+  create: frame(
+    'elevenlabs.io/app/api/api-keys',
+    `<rect x="70" y="46" width="340" height="200" rx="10" fill="#fff" stroke="#cbd5e1"/>` +
+      txt(90, 72, 'Create API Key', 15, '#0f172a', 700) +
+      txt(90, 96, 'Name', 11, '#475569') +
+      `<rect x="90" y="102" width="300" height="24" rx="5" fill="#fff" stroke="#94a3b8"/>` +
+      txt(98, 119, 'my-app', 12) +
+      txt(90, 146, 'Restrict key（權限）', 11, '#475569') +
+      txt(90, 166, 'Text to Speech：Access　User：Read', 11, '#0f172a') +
+      txt(90, 190, 'Credit quota（每月上限）：5000', 11, '#0f172a') +
+      hl(84, 132, 312, 66) +
+      btn(310, 208, 80, 'Create', '#000'),
+  ),
+};

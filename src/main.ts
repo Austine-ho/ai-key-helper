@@ -1,6 +1,15 @@
 import './style.css';
 import { providers, genericSteps, type ProviderId, type Step } from './providers';
 import { groqSteps, groqFaq } from './guides/groq';
+import { geminiSteps, geminiFaq, openrouterSteps, openrouterFaq, elevenSteps, elevenFaq } from './guides/more';
+import { UPDATED, llmRows, scenarios, voicePlans, voiceModels } from './data/compare';
+
+const guides: Partial<Record<ProviderId, { title: string; steps: Step[]; faq: { q: string; a: string }[] }>> = {
+  groq: { title: 'Groq 申請詳細教學', steps: groqSteps, faq: groqFaq },
+  gemini: { title: 'Google Gemini 申請教學', steps: geminiSteps, faq: geminiFaq },
+  openrouter: { title: 'OpenRouter 申請教學', steps: openrouterSteps, faq: openrouterFaq },
+  elevenlabs: { title: 'ElevenLabs 聲音 API Key 申請教學', steps: elevenSteps, faq: elevenFaq },
+};
 import { vault, mask } from './vault';
 import { startOpenRouterLogin, finishOpenRouterLogin } from './openrouter';
 
@@ -22,50 +31,171 @@ async function copy(text: string, label = '已複製') {
 }
 
 // ---------- 首頁 ----------
-function renderHome(notice = '') {
-  const others: ProviderId[] = ['gemini', 'openai', 'anthropic', 'mistral'];
-  app.innerHTML = `
-  <header class="hero">
-    <h1>AI Key 小幫手</h1>
-    <p>一步步帶你免費申請 AI 的 API Key，貼回來馬上幫你驗證能不能用。</p>
-    <p class="privacy">🔒 你的 Key 只存在這台裝置的瀏覽器，不會傳到我們的伺服器。</p>
-  </header>
-  ${notice}
+type Tab = 'brain' | 'voice';
+
+function introHtml() {
+  return `<section class="card intro">
+    <h2>API Key 是什麼？用說故事的方式講給你聽</h2>
+    <p>想像 AI 是一間很厲害的<b>魔法廚房</b>，你的 App 是去點菜的小幫手。</p>
+    <ol class="story">
+      <li><b>API</b> 就是廚房的<b>點菜窗口</b>：小幫手把「題目」從窗口遞進去，廚房把「答案」遞出來。</li>
+      <li><b>API Key</b> 就是你的<b>會員卡</b>：窗口要先看到卡，才知道是誰在點菜、要記在誰的帳上。</li>
+      <li>所以 Key 要像<b>家裡鑰匙</b>一樣收好：給了別人，別人就能用你的會員卡點菜。</li>
+    </ol>
+    <div class="free-box">
+      <b>這裡教的全部都是「免費方案、免費模型」，不用付錢。</b>
+      <p>就像店家每天送你固定份數的免費餐點：吃完了今天就先停，明天自動補滿，<b>不會偷偷跟你收錢</b>。
+      申請時<b>不用綁信用卡</b>；如果哪個網站要你輸入信用卡，代表你走錯頁了，先停下來回來看教學。</p>
+    </div>
+  </section>`;
+}
+
+function tabsHtml(tab: Tab) {
+  return `<nav class="tabs" role="tablist">
+    <a role="tab" href="#/" class="${tab === 'brain' ? 'on' : ''}" aria-selected="${tab === 'brain'}">大腦：語言模型</a>
+    <a role="tab" href="#/voice" class="${tab === 'voice' ? 'on' : ''}" aria-selected="${tab === 'voice'}">聲音：ElevenLabs</a>
+  </nav>`;
+}
+
+function brainHtml() {
+  const head = ['', '一句話', '免費請求次數', '看得懂圖片嗎', '要信用卡嗎', '推薦免費模型', '適合誰', '要注意', '申請'];
+  const rows = llmRows
+    .map(
+      (r) => `<tr>
+      <th scope="row">${r.name}</th>
+      <td data-label="一句話">${r.oneLine}</td>
+      <td data-label="免費請求次數">${r.quota} <a class="small" href="${r.quotaSrc}" target="_blank" rel="noopener">官方說明</a></td>
+      <td data-label="看得懂圖片嗎"><span class="pill ${r.vision.ok ? 'yes' : 'no'}">${r.vision.ok ? '可以' : '不行'}</span> ${r.vision.text}</td>
+      <td data-label="要信用卡嗎">${r.card}</td>
+      <td data-label="推薦免費模型">${r.models}</td>
+      <td data-label="適合誰">${r.bestFor}</td>
+      <td data-label="要注意">${r.watchOut}</td>
+      <td data-label="申請"><a class="btn primary" href="#/guide/${r.id}">圖文教學 →</a></td>
+    </tr>`,
+    )
+    .join('');
+  const cells: [string, (r: (typeof llmRows)[number]) => string][] = [
+    ['一句話', (r) => r.oneLine],
+    ['免費請求次數', (r) => `${r.quota} <a class="small" href="${r.quotaSrc}" target="_blank" rel="noopener">官方說明</a>`],
+    ['看得懂圖片嗎', (r) => `<span class="pill ${r.vision.ok ? 'yes' : 'no'}">${r.vision.ok ? '可以' : '不行'}</span> ${r.vision.text}`],
+    ['要信用卡嗎', (r) => r.card],
+    ['推薦免費模型', (r) => r.models],
+    ['適合誰', (r) => r.bestFor],
+    ['要注意', (r) => r.watchOut],
+    ['申請', (r) => `<a class="btn primary" href="#/guide/${r.id}">圖文教學 →</a>`],
+  ];
+  const wideRows = cells
+    .map(([label, f]) => `<tr><th scope="row">${label}</th>${llmRows.map((r) => `<td>${f(r)}</td>`).join('')}</tr>`)
+    .join('');
+  return `<section class="card">
+    <h2>三家免費「AI 大腦」比一比</h2>
+    <p class="small">資料更新：${UPDATED}（各家額度會變動，以官方說明為準）</p>
+    <div class="table-wrap only-narrow"><table class="compare">
+      <thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <div class="table-wrap only-wide"><table class="compare wide">
+      <thead><tr><th scope="col"></th>${llmRows.map((r) => `<th scope="col">${r.name}</th>`).join('')}</tr></thead>
+      <tbody>${wideRows}</tbody>
+    </table></div>
+  </section>
+  <section class="card">
+    <h2>我該選哪一個？</h2>
+    <ul class="pick">
+      ${scenarios
+        .map(
+          (s) => `<li><span class="need">${s.need}</span><span class="arrow">→</span>
+          <a href="#/guide/${s.to}"><b>${s.pick}</b></a><span class="small">${s.why}</span></li>`,
+        )
+        .join('')}
+    </ul>
+  </section>
   <section class="card featured">
-    <div class="badge">⭐ 推薦新手</div>
+    <div class="badge">推薦新手</div>
     <h2>Groq</h2>
     <p class="lead">${providers.groq.tagline}</p>
-    <ul class="perks">
-      <li>✅ 完全免費，不用綁信用卡</li>
-      <li>✅ 每天約 1000 次請求 <a href="https://console.groq.com/docs/rate-limits" target="_blank" rel="noopener" class="small">（各模型額度以官方為準）</a></li>
-      <li>✅ 用 Google 帳號 2 分鐘就能申請好</li>
-    </ul>
+    <p>${providers.groq.free}，用 Google 帳號 2 分鐘就能申請好。</p>
     <a class="btn primary big" href="#/guide/groq">看詳細教學，開始申請 →</a>
   </section>
-
   <section class="card">
     <h2>OpenRouter 一鍵連結</h2>
-    <p>按一下、登入並同意後，Key 會自動回到這裡，不用複製貼上。一把 Key 就能用多家模型，也有免費模型可選。</p>
-    <button class="btn" id="or-login">🔗 一鍵連結 OpenRouter</button>
+    <p>按一下、登入並同意後，Key 會自動回到這裡，不用複製貼上。一把 Key 就能用多家模型，記得只選名字有 <code>:free</code> 的免費模型。</p>
+    <button class="btn" id="or-login">一鍵連結 OpenRouter</button>
   </section>
-
   <section>
-    <h2 class="section-title">其他供應商</h2>
+    <h2 class="section-title">其他供應商（需付費儲值）</h2>
+    <p class="small">下面這幾家沒有長期免費額度，只是先放教學給需要的人。</p>
     <div class="grid">
-      ${others
+      ${(['openai', 'anthropic', 'mistral'] as ProviderId[])
         .map(
           (id) => `<a class="card mini" href="#/guide/${id}">
             <h3>${providers[id].name}</h3><p>${providers[id].tagline}</p><p class="small">${providers[id].free}</p></a>`,
         )
         .join('')}
     </div>
-  </section>
+  </section>`;
+}
 
+function voiceHtml() {
+  return `<section class="card">
+    <h2>ElevenLabs：讓 App 用很像真人的聲音說話</h2>
+    <p>把文字丟給 ElevenLabs，它會唸成很自然的語音，國語、台灣常用說法都可以。<b>免費方案就能用 API</b>，不用綁信用卡。</p>
+    <p class="small">資料更新：${UPDATED}（以 <a href="https://elevenlabs.io/pricing/api" target="_blank" rel="noopener">官方價格頁</a> 為準）</p>
+    <a class="btn primary big" href="#/guide/elevenlabs">看圖文教學，申請免費 Key →</a>
+    <a class="btn" href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs 官網 ↗</a>
+  </section>
+  <section class="card">
+    <h2>免費和付費差在哪？</h2>
+    <div class="table-wrap"><table class="compare">
+      <thead><tr><th scope="col">方案</th><th scope="col">價格</th><th scope="col">每月額度</th><th scope="col">重點</th></tr></thead>
+      <tbody>${voicePlans
+        .map(
+          (p, i) => `<tr class="${i === 0 ? 'hl-row' : ''}"><th scope="row">${p.name}</th><td data-label="價格">${p.price}</td>
+          <td data-label="每月額度">${p.credits}</td><td data-label="重點">${p.note}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table></div>
+    <p class="small">只是自己玩、做作業、測試，免費版就夠了；要放進賣錢的產品（含 YouTube 營利），要升級 Starter 以上才有商用授權。</p>
+  </section>
+  <section class="card">
+    <h2>要選哪個模型，聲音才自然？</h2>
+    <div class="table-wrap"><table class="compare">
+      <thead><tr><th scope="col">模型</th><th scope="col">最適合</th><th scope="col">花費（API）</th><th scope="col">說明</th></tr></thead>
+      <tbody>${voiceModels
+        .map(
+          (m) => `<tr><th scope="row">${m.name}<br><code>${m.id}</code></th><td data-label="最適合"><b>${m.pick}</b></td>
+          <td data-label="花費（API）">${m.cost}</td><td data-label="說明">${m.note}</td></tr>`,
+        )
+        .join('')}</tbody>
+    </table></div>
+    <div class="free-box">
+      <b>小撇步：怎麼讓中文更自然</b>
+      <ul>
+        <li>要自然選 <code>eleven_v4</code>；唸長篇選 <code>eleven_multilingual_v2</code>。</li>
+        <li>挑「會說中文」的聲音（在 Voices 頁可用語言篩選），比用英文聲音唸中文自然很多。</li>
+        <li>標點符號會影響停頓：句子太長就加逗號，想停久一點用「……」。</li>
+        <li>Stability（穩定度）調低一點較有情緒、調高一點較平穩，說故事建議 40～50%。</li>
+      </ul>
+    </div>
+  </section>`;
+}
+
+function renderHome(notice = '', tab: Tab = 'brain') {
+  app.innerHTML = `
+  <header class="hero">
+    <h1>AI Key 小幫手</h1>
+    <p>一步步帶你免費申請 AI 的 API Key，貼回來馬上幫你驗證能不能用。</p>
+    <p class="privacy">你的 Key 只存在這台裝置的瀏覽器，不會傳到我們的伺服器。</p>
+  </header>
+  ${notice}
+  ${introHtml()}
+  ${tabsHtml(tab)}
+  ${tab === 'brain' ? brainHtml() : voiceHtml()}
   ${profileHtml()}
   ${vaultHtml()}
   <footer>本工具不代替你註冊帳號，每一家都在官方網站由你本人完成申請，符合各家服務條款。</footer>`;
 
-  document.querySelector('#or-login')!.addEventListener('click', () => startOpenRouterLogin());
+  document.querySelector('#or-login')?.addEventListener('click', () => startOpenRouterLogin());
   bindProfile();
   bindVault();
 }
@@ -144,12 +274,15 @@ function bindVault() {
 // ---------- 申請教學／精靈 ----------
 function renderGuide(id: ProviderId) {
   const p = providers[id];
-  const steps: Step[] = id === 'groq' ? groqSteps : genericSteps(p);
-  const faq = id === 'groq' ? groqFaq : [];
+  const g = guides[id];
+  const steps: Step[] = g?.steps ?? genericSteps(p);
+  const faq = g?.faq ?? [];
+  const back = id === 'elevenlabs' ? '#/voice' : '#/';
   app.innerHTML = `
-  <a href="#/" class="back">← 回首頁</a>
-  <header class="hero small-hero"><h1>${id === 'groq' ? 'Groq 申請詳細教學' : `申請 ${p.name} API Key`}</h1>
+  <a href="${back}" class="back">← 回首頁</a>
+  <header class="hero small-hero"><h1>${g?.title ?? `申請 ${p.name} API Key`}</h1>
   <p>${p.free}</p></header>
+  ${id === 'openrouter' ? `<p style="text-align:center"><button class="btn primary big" id="or-login">一鍵連結 OpenRouter</button></p>` : ''}
   <ol class="steps">
     ${steps
       .map(
@@ -177,6 +310,7 @@ function renderGuide(id: ProviderId) {
   }
   ${profileHtml()}`;
   bindProfile();
+  document.querySelector('#or-login')?.addEventListener('click', () => startOpenRouterLogin());
 
   const input = document.querySelector<HTMLInputElement>('#key-input')!;
   const out = document.querySelector<HTMLDivElement>('#verify-result')!;
@@ -191,12 +325,16 @@ function renderGuide(id: ProviderId) {
     try {
       const models = await p.validate(key);
       vault.add(id, key);
-      out.innerHTML = `<p class="ok">✅ 驗證成功！Key 已存到「我的 Key」，可用模型 ${models.length} 個。</p>`;
+      out.innerHTML =
+        id === 'elevenlabs'
+          ? `<p class="ok">驗證成功！Key 已存到「我的 Key」。${esc(models[0] ?? '')}</p>`
+          : `<p class="ok">驗證成功！Key 已存到「我的 Key」，可用模型 ${models.length} 個。</p>`;
       if (id === 'groq') await groqTestChat(key, models, out);
-      out.insertAdjacentHTML('beforeend', `<a class="btn" href="#/">回首頁查看我的 Key</a>`);
+      if (id === 'elevenlabs') elevenTestVoice(key, out);
+      out.insertAdjacentHTML('beforeend', `<a class="btn" href="${back}">回首頁查看我的 Key</a>`);
       input.value = '';
     } catch (e) {
-      out.innerHTML = `<p class="err">❌ ${esc((e as Error).message)}</p>`;
+      out.innerHTML = `<p class="err">${esc((e as Error).message)}</p>`;
     } finally {
       btn.disabled = false;
     }
@@ -205,9 +343,12 @@ function renderGuide(id: ProviderId) {
 
 /** 用剛驗證的 Groq Key 實際送一句話，讓使用者看到它能用 */
 async function groqTestChat(key: string, models: string[], out: HTMLElement) {
-  const chatModels = models.filter((m) => !/whisper|guard|tts|orpheus|playai|compound/i.test(m));
+  const chatModels = models.filter((m) => !/whisper|guard|safeguard|tts|orpheus|playai|compound|muse/i.test(m));
   const model =
-    chatModels.find((m) => /llama.*instant/i.test(m)) ?? chatModels.find((m) => /llama/i.test(m)) ?? chatModels[0];
+    chatModels.find((m) => m === 'openai/gpt-oss-20b') ??
+    chatModels.find((m) => /gpt-oss/i.test(m)) ??
+    chatModels.find((m) => /llama.*instant/i.test(m)) ??
+    chatModels[0];
   if (!model) return;
   const box = document.createElement('div');
   box.className = 'chat';
@@ -232,11 +373,50 @@ async function groqTestChat(key: string, models: string[], out: HTMLElement) {
   }
 }
 
+/** 用 ElevenLabs Key 試唸一句（使用者按了才送，會用掉約 20 credits） */
+const ELEVEN_DEMO_VOICE = 'JBFqnCBsd6RMkjVDRZzb'; // 官方預設聲音，免費版 API 可用
+function elevenTestVoice(key: string, out: HTMLElement) {
+  const box = document.createElement('div');
+  box.className = 'chat';
+  box.innerHTML = `<p class="small">試聽一句（模型 eleven_multilingual_v2，約用 20 credits）</p>
+    <button class="btn" id="eleven-try">試聽一句</button><div id="eleven-audio"></div>`;
+  out.append(box);
+  const b = box.querySelector<HTMLButtonElement>('#eleven-try')!;
+  const slot = box.querySelector<HTMLDivElement>('#eleven-audio')!;
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    slot.textContent = '產生中…';
+    try {
+      const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVEN_DEMO_VOICE}?output_format=mp3_44100_128`, {
+        method: 'POST',
+        headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: '你好，我是 ElevenLabs 的聲音，很高興認識你！', model_id: 'eleven_multilingual_v2' }),
+      });
+      if (!res.ok) {
+        slot.textContent =
+          res.status === 401 ? '這把 Key 沒有開 Text to Speech 權限，到 API Keys 頁編輯權限後再試。' : `試聽失敗（${res.status}），但 Key 本身是有效的。`;
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      slot.innerHTML = '';
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.src = url;
+      slot.append(audio);
+      audio.play().catch(() => {});
+    } catch {
+      slot.textContent = '連線失敗，但 Key 本身是有效的。';
+    } finally {
+      b.disabled = false;
+    }
+  });
+}
+
 // ---------- 路由 ----------
 function route() {
   const m = location.hash.match(/^#\/guide\/(\w+)/);
   if (m && m[1] in providers) renderGuide(m[1] as ProviderId);
-  else renderHome();
+  else renderHome('', location.hash.startsWith('#/voice') ? 'voice' : 'brain');
   window.scrollTo(0, 0);
 }
 
@@ -248,11 +428,11 @@ window.addEventListener('hashchange', route);
     if (key) {
       vault.add('openrouter', key);
       location.hash = '#/';
-      renderHome(`<div class="card ok-banner">✅ OpenRouter 連結成功！Key 已自動存到下方「我的 Key」。</div>`);
+      renderHome(`<div class="card ok-banner">OpenRouter 連結成功！Key 已自動存到下方「我的 Key」。</div>`);
       return;
     }
   } catch (e) {
-    renderHome(`<div class="card err-banner">❌ ${esc((e as Error).message)}</div>`);
+    renderHome(`<div class="card err-banner">${esc((e as Error).message)}</div>`);
     return;
   }
   route();

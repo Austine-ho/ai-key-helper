@@ -1,4 +1,4 @@
-export type ProviderId = 'groq' | 'openrouter' | 'gemini' | 'openai' | 'anthropic' | 'mistral';
+export type ProviderId = 'groq' | 'openrouter' | 'gemini' | 'openai' | 'anthropic' | 'mistral' | 'elevenlabs';
 
 export interface Step {
   title: string;
@@ -42,7 +42,7 @@ export const providers: Record<ProviderId, Provider> = {
     id: 'groq',
     name: 'Groq',
     tagline: '免費、回應超快，最適合新手',
-    free: '免費方案每天約 1000 次請求（依模型不同）',
+    free: '免費方案每天約 1,000 次、每分鐘 30 次（依模型不同），不用信用卡',
     keysUrl: 'https://console.groq.com/keys',
     envName: 'GROQ_API_KEY',
     keyPrefix: 'gsk_',
@@ -52,7 +52,7 @@ export const providers: Record<ProviderId, Provider> = {
     id: 'openrouter',
     name: 'OpenRouter',
     tagline: '一把 Key 用遍多家模型，可一鍵連結',
-    free: '有標示 :free 的免費模型',
+    free: '名字有 :free 的模型免費：每天 50 次、每分鐘 20 次',
     keysUrl: 'https://openrouter.ai/settings/keys',
     envName: 'OPENROUTER_API_KEY',
     keyPrefix: 'sk-or-',
@@ -67,7 +67,7 @@ export const providers: Record<ProviderId, Provider> = {
     id: 'gemini',
     name: 'Google Gemini',
     tagline: 'Google 帳號直接申請，有免費額度',
-    free: '免費方案有每日請求上限',
+    free: '免費、不用信用卡；次數依模型不同，可在 AI Studio 查看',
     keysUrl: 'https://aistudio.google.com/apikey',
     envName: 'GEMINI_API_KEY',
     keyPrefix: 'AIza',
@@ -107,6 +107,30 @@ export const providers: Record<ProviderId, Provider> = {
     keysUrl: 'https://console.mistral.ai/api-keys',
     envName: 'MISTRAL_API_KEY',
     validate: (k) => listModels('https://api.mistral.ai/v1/models', bearer(k)),
+  },
+  elevenlabs: {
+    id: 'elevenlabs',
+    name: 'ElevenLabs',
+    tagline: '把文字變成很自然的人聲',
+    free: '免費方案每月 10,000 credits（約 10 分鐘語音），不用信用卡',
+    keysUrl: 'https://elevenlabs.io/app/api/api-keys',
+    envName: 'ELEVENLABS_API_KEY',
+    keyPrefix: 'sk_',
+    validate: async (k) => {
+      const h = { 'xi-api-key': k };
+      const sub = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: h }).catch(() => null);
+      if (!sub) throw new Error('連不上服務，請檢查網路後再試一次。');
+      if (sub.ok) {
+        const d = await sub.json();
+        const used = Number(d.character_count ?? 0);
+        const limit = Number(d.character_limit ?? 0);
+        return [`方案 ${d.tier ?? '?'}，本月已用 ${used.toLocaleString()} / ${limit.toLocaleString()} credits`];
+      }
+      // Key 沒開 User 讀取權限時改用語音清單驗證
+      const v = await fetch('https://api.elevenlabs.io/v1/models', { headers: h }).catch(() => null);
+      if (v?.ok) return ['Key 有效（沒開 User 讀取權限，看不到剩餘額度）'];
+      throw new Error('Key 無效或權限不足，請確認有完整複製。');
+    },
   },
 };
 
