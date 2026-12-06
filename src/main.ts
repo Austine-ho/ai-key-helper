@@ -34,7 +34,7 @@ async function copy(text: string, label = '已複製') {
 type Tab = 'brain' | 'voice' | 'keys';
 
 function introHtml() {
-  return `<section class="card intro">
+  return `<section class="card intro tone-amber">
     <h2>API Key 是什麼？用說故事的方式講給你聽</h2>
     <p>想像 AI 是一間很厲害的<b>魔法廚房</b>，你的 App 是去點菜的小幫手。</p>
     <ol class="story">
@@ -65,7 +65,7 @@ function brainHtml() {
   const head = ['', '一句話', '免費請求次數', '看得懂圖片嗎', '要信用卡嗎', '推薦免費模型', '適合誰', '要注意', '申請'];
   const rows = llmRows
     .map(
-      (r) => `<tr>
+      (r) => `<tr class="col-${r.id}">
       <th scope="row">${r.name}</th>
       <td data-label="一句話">${r.oneLine}</td>
       <td data-label="免費請求次數">${r.quota} <a class="small" href="${r.quotaSrc}" target="_blank" rel="noopener">官方說明</a></td>
@@ -89,9 +89,9 @@ function brainHtml() {
     ['申請', (r) => `<a class="btn primary" href="#/guide/${r.id}">圖文教學 →</a>`],
   ];
   const wideRows = cells
-    .map(([label, f]) => `<tr><th scope="row">${label}</th>${llmRows.map((r) => `<td>${f(r)}</td>`).join('')}</tr>`)
+    .map(([label, f]) => `<tr><th scope="row">${label}</th>${llmRows.map((r) => `<td class="col-${r.id}">${f(r)}</td>`).join('')}</tr>`)
     .join('');
-  return `<section class="card">
+  return `<section class="card tone-blue">
     <h2>三家免費「AI 大腦」比一比</h2>
     <p class="small">資料更新：${UPDATED}（各家額度會變動，以官方說明為準）</p>
     <div class="table-wrap only-narrow"><table class="compare">
@@ -99,11 +99,11 @@ function brainHtml() {
       <tbody>${rows}</tbody>
     </table></div>
     <div class="table-wrap only-wide"><table class="compare wide">
-      <thead><tr><th scope="col"></th>${llmRows.map((r) => `<th scope="col">${r.name}</th>`).join('')}</tr></thead>
+      <thead><tr><th scope="col"></th>${llmRows.map((r) => `<th scope="col" class="col-${r.id}">${r.name}</th>`).join('')}</tr></thead>
       <tbody>${wideRows}</tbody>
     </table></div>
   </section>
-  <section class="card">
+  <section class="card tone-violet">
     <h2>我該選哪一個？</h2>
     <ul class="pick">
       ${scenarios
@@ -114,14 +114,14 @@ function brainHtml() {
         .join('')}
     </ul>
   </section>
-  <section class="card featured">
+  <section class="card featured tone-orange">
     <div class="badge">推薦新手</div>
     <h2>Groq</h2>
     <p class="lead">${providers.groq.tagline}</p>
     <p>${providers.groq.free}，用 Google 帳號 2 分鐘就能申請好。</p>
     <a class="btn primary big" href="#/guide/groq">看詳細教學，開始申請 →</a>
   </section>
-  <section class="card">
+  <section class="card tone-purple">
     <h2>OpenRouter 一鍵連結</h2>
     <p>按一下、登入並同意後，Key 會自動回到這裡，不用複製貼上。一把 Key 就能用多家模型，記得只選名字有 <code>:free</code> 的免費模型。</p>
     <button class="btn" id="or-login">一鍵連結 OpenRouter</button>
@@ -141,14 +141,14 @@ function brainHtml() {
 }
 
 function voiceHtml() {
-  return `<section class="card">
+  return `<section class="card tone-indigo">
     <h2>ElevenLabs：讓 App 用很像真人的聲音說話</h2>
     <p>把文字丟給 ElevenLabs，它會唸成很自然的語音，國語、台灣常用說法都可以。<b>免費方案就能用 API</b>，不用綁信用卡。</p>
     <p class="small">資料更新：${UPDATED}（以 <a href="https://elevenlabs.io/pricing/api" target="_blank" rel="noopener">官方價格頁</a> 為準）</p>
     <a class="btn primary big" href="#/guide/elevenlabs">看圖文教學，申請免費 Key →</a>
     <a class="btn" href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs 官網 ↗</a>
   </section>
-  <section class="card">
+  <section class="card tone-green">
     <h2>免費和付費差在哪？</h2>
     <div class="table-wrap"><table class="compare">
       <thead><tr><th scope="col">方案</th><th scope="col">價格</th><th scope="col">每月額度</th><th scope="col">重點</th></tr></thead>
@@ -161,7 +161,7 @@ function voiceHtml() {
     </table></div>
     <p class="small">只是自己玩、做作業、測試，免費版就夠了；要放進賣錢的產品（含 YouTube 營利），要升級 Starter 以上才有商用授權。</p>
   </section>
-  <section class="card">
+  <section class="card tone-sky">
     <h2>要選哪個模型，聲音才自然？</h2>
     <div class="table-wrap"><table class="compare">
       <thead><tr><th scope="col">模型</th><th scope="col">最適合</th><th scope="col">花費（API）</th><th scope="col">說明</th></tr></thead>
@@ -206,7 +206,7 @@ function renderHome(notice = '', tab: Tab = 'brain') {
 
 function vaultTeaser() {
   const n = vault.list().length;
-  return `<a class="card" href="#/keys" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+  return `<a class="card tone-teal teaser" href="#/keys" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
     <span><b>我的 Key 保管箱</b><br><span class="small">${
       n ? `已存 ${n} 把 Key，可以新增、備註、複製、備份` : '把所有 API Key 集中存在這台裝置，隨時複製'
     }</span></span><span class="btn">打開 →</span></a>`;
@@ -220,7 +220,7 @@ function profileHtml() {
       <span class="row"><input data-profile="${k}" value="${esc(p[k])}" placeholder="${ph}">
       <button class="btn ghost" data-copy-profile="${k}">複製</button></span>
     </label>`;
-  return `<section class="card" id="profile">
+  return `<section class="card tone-teal" id="profile">
     <h2>我的資料</h2>
     <p class="small">填一次，註冊各家時按「複製」就能貼上。只存在你的瀏覽器。</p>
     ${field('name', '名字', '王小明')}
@@ -295,7 +295,7 @@ function keyItemHtml(i: SavedKey) {
     : i.check.ok
       ? `<span class="tag ok">可以用・${fmtDate(i.check.at)}</span>`
       : `<span class="tag bad">驗證失敗・${fmtDate(i.check.at)}</span>`;
-  return `<li class="key-item">
+  return `<li class="key-item" style="--k:${kindColors[i.provider]}">
     <div class="key-top">${logo(i)}
       <div class="key-title"><b>${esc(serviceName(i))}${i.label ? `・${esc(i.label)}` : ''}</b>
       <span class="small">${esc(envNameOf(i))}　${status}</span></div>
@@ -320,7 +320,7 @@ function vaultHtml() {
   const kinds = kindOrder.filter((k) => all.some((i) => i.provider === k));
   if (vaultFilter !== 'all' && !kinds.includes(vaultFilter)) vaultFilter = 'all';
   const items = vaultFilter === 'all' ? all : all.filter((i) => i.provider === vaultFilter);
-  return `<section class="card" id="vault">
+  return `<section class="card tone-blue" id="vault">
     <div class="vault-head">
       <div><h2>我的 Key 保管箱</h2><p class="small" style="margin:0">把各家 API Key 集中放在這裡：新增、備註、複製、備份都可以。</p></div>
       ${editingId === 'new' ? '' : `<button class="btn primary" id="add-key">＋ 新增 Key</button>`}
@@ -342,7 +342,7 @@ function vaultHtml() {
           : `<div class="empty" style="margin-top:14px">還沒有 Key。<br>到「大腦」或「聲音」頁申請並驗證會自動存進來，<br>或按「＋ 新增 Key」把已經有的 Key 放進來。</div>`
     }
   </section>
-  <section class="card">
+  <section class="card tone-slate">
     <h2>備份與匯出</h2>
     <p class="small">換手機、換瀏覽器或清除瀏覽資料前，先下載備份檔，之後再匯入就能找回。</p>
     <div class="wrap-row">
@@ -489,7 +489,7 @@ function renderGuide(id: ProviderId) {
   <ol class="steps">
     ${steps
       .map(
-        (s, i) => `<li class="card step">
+        (s, i) => `<li class="card step tone-step">
         <div class="step-num">${i + 1}</div>
         <div class="step-body"><h3>${s.title}</h3><p>${s.body}</p>
         ${s.link ? `<a class="btn" href="${s.link.url}" target="_blank" rel="noopener">${s.link.label} ↗</a>` : ''}
@@ -498,7 +498,7 @@ function renderGuide(id: ProviderId) {
       )
       .join('')}
   </ol>
-  <section class="card" id="verify">
+  <section class="card tone-blue" id="verify">
     <h2>貼上你的 ${p.name} API Key</h2>
     <div class="row"><input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="${p.keyPrefix ?? ''}…">
     <button class="btn primary" id="verify-btn">驗證</button></div>
@@ -506,7 +506,7 @@ function renderGuide(id: ProviderId) {
   </section>
   ${
     faq.length
-      ? `<section class="card"><h2>常見問題</h2>${faq
+      ? `<section class="card tone-amber"><h2>常見問題</h2>${faq
           .map((f) => `<details><summary>${f.q}</summary><p>${f.a}</p></details>`)
           .join('')}</section>`
       : ''
