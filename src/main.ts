@@ -10,7 +10,7 @@ const guides: Partial<Record<ProviderId, { title: string; steps: Step[]; faq: { 
   openrouter: { title: 'OpenRouter 申請教學', steps: openrouterSteps, faq: openrouterFaq },
   elevenlabs: { title: 'ElevenLabs 聲音 API Key 申請教學', steps: elevenSteps, faq: elevenFaq },
 };
-import { vault, mask } from './vault';
+import { vault, mask, serviceName, envNameOf, type SavedKey, type KeyKind } from './vault';
 import { startOpenRouterLogin, finishOpenRouterLogin } from './openrouter';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -31,7 +31,7 @@ async function copy(text: string, label = '已複製') {
 }
 
 // ---------- 首頁 ----------
-type Tab = 'brain' | 'voice';
+type Tab = 'brain' | 'voice' | 'keys';
 
 function introHtml() {
   return `<section class="card intro">
@@ -51,9 +51,13 @@ function introHtml() {
 }
 
 function tabsHtml(tab: Tab) {
+  const n = vault.list().length;
+  const t = (id: Tab, href: string, label: string) =>
+    `<a role="tab" href="${href}" class="${tab === id ? 'on' : ''}" aria-selected="${tab === id}">${label}</a>`;
   return `<nav class="tabs" role="tablist">
-    <a role="tab" href="#/" class="${tab === 'brain' ? 'on' : ''}" aria-selected="${tab === 'brain'}">大腦：語言模型</a>
-    <a role="tab" href="#/voice" class="${tab === 'voice' ? 'on' : ''}" aria-selected="${tab === 'voice'}">聲音：ElevenLabs</a>
+    ${t('brain', '#/', '大腦<span class="sep">：</span><br class="br-m">語言模型')}
+    ${t('voice', '#/voice', '聲音<span class="sep">：</span><br class="br-m">ElevenLabs')}
+    ${t('keys', '#/keys', `我的 Key${n ? `<span class="count">${n}</span>` : ''}`)}
   </nav>`;
 }
 
@@ -181,23 +185,31 @@ function voiceHtml() {
 }
 
 function renderHome(notice = '', tab: Tab = 'brain') {
+  const body = tab === 'brain' ? brainHtml() : tab === 'voice' ? voiceHtml() : vaultHtml();
   app.innerHTML = `
   <header class="hero">
     <h1>AI Key 小幫手</h1>
     <p>一步步帶你免費申請 AI 的 API Key，貼回來馬上幫你驗證能不能用。</p>
-    <p class="privacy">你的 Key 只存在這台裝置的瀏覽器，不會傳到我們的伺服器。</p>
+    <p class="privacy">你的 Key 只存在這台裝置的瀏覽器，不會傳到我們的伺服器</p>
   </header>
   ${notice}
-  ${introHtml()}
+  ${tab === 'keys' ? '' : introHtml()}
   ${tabsHtml(tab)}
-  ${tab === 'brain' ? brainHtml() : voiceHtml()}
-  ${profileHtml()}
-  ${vaultHtml()}
+  ${body}
+  ${tab === 'keys' ? profileHtml() : vaultTeaser()}
   <footer>本工具不代替你註冊帳號，每一家都在官方網站由你本人完成申請，符合各家服務條款。</footer>`;
 
   document.querySelector('#or-login')?.addEventListener('click', () => startOpenRouterLogin());
   bindProfile();
-  bindVault();
+  if (tab === 'keys') bindVault();
+}
+
+function vaultTeaser() {
+  const n = vault.list().length;
+  return `<a class="card" href="#/keys" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <span><b>我的 Key 保管箱</b><br><span class="small">${
+      n ? `已存 ${n} 把 Key，可以新增、備註、複製、備份` : '把所有 API Key 集中存在這台裝置，隨時複製'
+    }</span></span><span class="btn">打開 →</span></a>`;
 }
 
 // ---------- 我的資料（只存在本機，註冊時方便複製） ----------
@@ -233,42 +245,232 @@ function bindProfile() {
   );
 }
 
-// ---------- 已取得的 Key ----------
+// ---------- 我的 Key 保管箱 ----------
+const kindColors: Record<KeyKind, string> = {
+  groq: '#f55036', openrouter: '#6467f2', gemini: '#1a73e8', openai: '#10a37f',
+  anthropic: '#d97757', mistral: '#fa520f', elevenlabs: '#111827', custom: '#64748b',
+};
+const kindOrder: KeyKind[] = ['groq', 'gemini', 'openrouter', 'elevenlabs', 'openai', 'anthropic', 'mistral', 'custom'];
+const logo = (i: Pick<SavedKey, 'provider' | 'name'>) =>
+  `<span class="key-logo" style="background:${kindColors[i.provider]}">${esc(serviceName(i).slice(0, 1).toUpperCase())}</span>`;
+const fmtDate = (t: number) => new Date(t).toLocaleDateString('zh-TW');
+let vaultFilter: KeyKind | 'all' = 'all';
+let editingId: string | null = null; // 'new' = 新增表單
+
+function keyFormHtml(it?: SavedKey) {
+  const kind = it?.provider ?? 'groq';
+  return `<form class="key-item key-form" data-id="${it?.id ?? ''}" autocomplete="off">
+    <h3>${it ? '編輯 Key' : '新增一把 Key'}</h3>
+    <div class="form-grid">
+      <label>服務
+        <select name="provider">${kindOrder
+          .map((k) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${k === 'custom' ? '其他（自己填名稱）' : providers[k].name}</option>`)
+          .join('')}</select>
+      </label>
+      <label class="custom-name" ${kind === 'custom' ? '' : 'hidden'}>服務名稱
+        <input name="name" maxlength="60" placeholder="例如 Replicate、Hugging Face" value="${esc(it?.name ?? '')}">
+      </label>
+      <label>名稱（自己好認就好）
+        <input name="label" maxlength="60" placeholder="例如 搖搖 App 用、測試用" value="${esc(it?.label ?? '')}">
+      </label>
+      <label class="full">API Key
+        <span class="row"><input name="key" type="password" spellcheck="false" placeholder="貼上 Key" value="${esc(it?.key ?? '')}">
+        <button type="button" class="btn ghost" data-toggle-input>顯示</button></span>
+      </label>
+      <label class="full">備註（選填）
+        <textarea name="note" maxlength="500" placeholder="例如 申請帳號、用在哪裡、額度、到期日">${esc(it?.note ?? '')}</textarea>
+      </label>
+    </div>
+    <p class="err form-err"></p>
+    <div class="wrap-row"><button class="btn primary" type="submit">儲存</button>
+    <button class="btn" type="button" data-cancel>取消</button></div>
+  </form>`;
+}
+
+function keyItemHtml(i: SavedKey) {
+  if (editingId === i.id) return `<li>${keyFormHtml(i)}</li>`;
+  const canVerify = i.provider !== 'custom';
+  const status = !i.check
+    ? `<span class="tag none">未驗證</span>`
+    : i.check.ok
+      ? `<span class="tag ok">可以用・${fmtDate(i.check.at)}</span>`
+      : `<span class="tag bad">驗證失敗・${fmtDate(i.check.at)}</span>`;
+  return `<li class="key-item">
+    <div class="key-top">${logo(i)}
+      <div class="key-title"><b>${esc(serviceName(i))}${i.label ? `・${esc(i.label)}` : ''}</b>
+      <span class="small">${esc(envNameOf(i))}　${status}</span></div>
+    </div>
+    <div class="key-val"><code data-key-text="${i.id}">${esc(mask(i.key))}</code>
+      <button class="btn ghost" data-show="${i.id}">顯示</button>
+      <button class="btn ghost primary" data-copy-key="${i.id}">複製</button></div>
+    ${i.note ? `<div class="key-note">${esc(i.note)}</div>` : ''}
+    <div class="wrap-row" style="justify-content:space-between">
+      <span class="key-meta">加入 ${fmtDate(i.createdAt)}${i.updatedAt ? `・修改 ${fmtDate(i.updatedAt)}` : ''}</span>
+      <span class="wrap-row">
+        ${canVerify ? `<button class="btn ghost" data-verify="${i.id}">驗證</button>` : ''}
+        <button class="btn ghost" data-edit="${i.id}">編輯</button>
+        <button class="btn ghost danger" data-del-key="${i.id}">刪除</button>
+      </span>
+    </div>
+  </li>`;
+}
+
 function vaultHtml() {
-  const items = vault.list();
-  if (!items.length) return '';
+  const all = vault.list();
+  const kinds = kindOrder.filter((k) => all.some((i) => i.provider === k));
+  if (vaultFilter !== 'all' && !kinds.includes(vaultFilter)) vaultFilter = 'all';
+  const items = vaultFilter === 'all' ? all : all.filter((i) => i.provider === vaultFilter);
   return `<section class="card" id="vault">
-    <h2>我的 Key（${items.length}）</h2>
-    <ul class="keys">
-      ${items
-        .map(
-          (i) => `<li>
-          <div><b>${providers[i.provider].name}</b> <code>${mask(i.key)}</code>
-          <span class="small">${new Date(i.createdAt).toLocaleDateString('zh-TW')}</span></div>
-          <div class="row"><button class="btn ghost" data-copy-key="${i.id}">複製</button>
-          <button class="btn ghost danger" data-del-key="${i.id}">刪除</button></div></li>`,
-        )
-        .join('')}
-    </ul>
-    <button class="btn" id="export-env">複製 .env 格式</button>
+    <div class="vault-head">
+      <div><h2>我的 Key 保管箱</h2><p class="small" style="margin:0">把各家 API Key 集中放在這裡：新增、備註、複製、備份都可以。</p></div>
+      ${editingId === 'new' ? '' : `<button class="btn primary" id="add-key">＋ 新增 Key</button>`}
+    </div>
+    ${editingId === 'new' ? `<div style="margin-top:12px">${keyFormHtml()}</div>` : ''}
+    ${
+      all.length > 1 && kinds.length > 1
+        ? `<label style="margin-top:14px">只看
+          <select class="filter" id="vault-filter"><option value="all">全部（${all.length}）</option>${kinds
+            .map((k) => `<option value="${k}" ${vaultFilter === k ? 'selected' : ''}>${k === 'custom' ? '其他服務' : providers[k].name}（${all.filter((i) => i.provider === k).length}）</option>`)
+            .join('')}</select></label>`
+        : ''
+    }
+    ${
+      all.length
+        ? `<ul class="keys">${items.map(keyItemHtml).join('')}</ul>`
+        : editingId === 'new'
+          ? ''
+          : `<div class="empty" style="margin-top:14px">還沒有 Key。<br>到「大腦」或「聲音」頁申請並驗證會自動存進來，<br>或按「＋ 新增 Key」把已經有的 Key 放進來。</div>`
+    }
+  </section>
+  <section class="card">
+    <h2>備份與匯出</h2>
+    <p class="small">換手機、換瀏覽器或清除瀏覽資料前，先下載備份檔，之後再匯入就能找回。</p>
+    <div class="wrap-row">
+      <button class="btn" id="export-env" ${all.length ? '' : 'disabled'}>複製 .env 格式</button>
+      <button class="btn" id="export-json" ${all.length ? '' : 'disabled'}>下載備份檔</button>
+      <label class="btn" style="margin:0;font-weight:400;color:inherit">匯入備份檔<input type="file" id="import-json" accept=".json,application/json" hidden></label>
+    </div>
+    <p class="safety" style="margin-top:12px"><b>安全提醒：</b>Key 以「未加密」的方式存在這個瀏覽器裡，備份檔也是明碼。
+    請只在自己的手機或電腦使用，不要在公用電腦存 Key；備份檔不要傳到群組或公開雲端。</p>
   </section>`;
 }
 
+function rerenderVault() {
+  renderHome('', 'keys');
+  document.querySelector('#vault')?.scrollIntoView({ block: 'start' });
+}
+
 function bindVault() {
+  const find = (id?: string) => vault.list().find((i) => i.id === id);
+  document.querySelector('#add-key')?.addEventListener('click', () => {
+    editingId = 'new';
+    rerenderVault();
+    document.querySelector<HTMLInputElement>('.key-form input[name="key"]')?.focus();
+  });
+  document.querySelector<HTMLSelectElement>('#vault-filter')?.addEventListener('change', (e) => {
+    vaultFilter = (e.target as HTMLSelectElement).value as KeyKind | 'all';
+    rerenderVault();
+  });
   app.querySelectorAll<HTMLButtonElement>('[data-copy-key]').forEach((b) =>
     b.addEventListener('click', () => {
-      const it = vault.list().find((i) => i.id === b.dataset.copyKey);
+      const it = find(b.dataset.copyKey);
       if (it) copy(it.key, 'Key 已複製');
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-show]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const it = find(b.dataset.show);
+      const code = app.querySelector(`[data-key-text="${b.dataset.show}"]`);
+      if (!it || !code) return;
+      const showing = b.textContent === '隱藏';
+      code.textContent = showing ? mask(it.key) : it.key;
+      b.textContent = showing ? '顯示' : '隱藏';
+    }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-edit]').forEach((b) =>
+    b.addEventListener('click', () => {
+      editingId = b.dataset.edit!;
+      rerenderVault();
     }),
   );
   app.querySelectorAll<HTMLButtonElement>('[data-del-key]').forEach((b) =>
     b.addEventListener('click', () => {
-      if (!confirm('確定要從這台裝置刪除這把 Key 嗎？（不會影響官方網站上的 Key）')) return;
-      vault.remove(b.dataset.delKey!);
-      renderHome();
+      const it = find(b.dataset.delKey);
+      if (!it) return;
+      if (!confirm(`確定要從這台裝置刪除「${serviceName(it)}${it.label ? '・' + it.label : ''}」嗎？\n（不會影響官方網站上的 Key；沒有備份的話刪了就找不回來）`)) return;
+      vault.remove(it.id);
+      rerenderVault();
     }),
   );
+  app.querySelectorAll<HTMLButtonElement>('[data-verify]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const it = find(b.dataset.verify);
+      if (!it || it.provider === 'custom') return;
+      b.disabled = true;
+      b.textContent = '驗證中…';
+      try {
+        await providers[it.provider].validate(it.key);
+        vault.setCheck(it.id, true);
+        toast('驗證成功，這把 Key 可以用');
+      } catch (e) {
+        vault.setCheck(it.id, false);
+        toast((e as Error).message);
+      }
+      rerenderVault();
+    }),
+  );
+  // 新增／編輯表單
+  app.querySelectorAll<HTMLFormElement>('.key-form').forEach((form) => {
+    const sel = form.querySelector<HTMLSelectElement>('select[name="provider"]')!;
+    const customName = form.querySelector<HTMLElement>('.custom-name')!;
+    sel.addEventListener('change', () => (customName.hidden = sel.value !== 'custom'));
+    form.querySelector('[data-toggle-input]')!.addEventListener('click', (e) => {
+      const input = form.querySelector<HTMLInputElement>('input[name="key"]')!;
+      input.type = input.type === 'password' ? 'text' : 'password';
+      (e.target as HTMLButtonElement).textContent = input.type === 'password' ? '顯示' : '隱藏';
+    });
+    form.querySelector('[data-cancel]')!.addEventListener('click', () => {
+      editingId = null;
+      rerenderVault();
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const err = vault.save({
+        id: form.dataset.id || undefined,
+        provider: String(f.get('provider')) as KeyKind,
+        name: String(f.get('name') ?? ''),
+        label: String(f.get('label') ?? ''),
+        key: String(f.get('key') ?? ''),
+        note: String(f.get('note') ?? ''),
+      });
+      if (err) return void (form.querySelector('.form-err')!.textContent = err);
+      editingId = null;
+      toast('已儲存');
+      rerenderVault();
+    });
+  });
   document.querySelector('#export-env')?.addEventListener('click', () => copy(vault.toEnv(), '.env 內容已複製'));
+  document.querySelector('#export-json')?.addEventListener('click', () => {
+    const blob = new Blob([vault.exportJson()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `ai-keys-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  document.querySelector<HTMLInputElement>('#import-json')?.addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 1_000_000) throw new Error('檔案太大，不像是這個網站的備份檔。');
+      const n = vault.importJson(await file.text());
+      toast(n ? `匯入 ${n} 把 Key` : '沒有新的 Key（都已經存過了）');
+    } catch (err) {
+      toast((err as Error).message);
+    }
+    rerenderVault();
+  });
 }
 
 // ---------- 申請教學／精靈 ----------
@@ -278,6 +480,7 @@ function renderGuide(id: ProviderId) {
   const steps: Step[] = g?.steps ?? genericSteps(p);
   const faq = g?.faq ?? [];
   const back = id === 'elevenlabs' ? '#/voice' : '#/';
+  const keysLink = '#/keys';
   app.innerHTML = `
   <a href="${back}" class="back">← 回首頁</a>
   <header class="hero small-hero"><h1>${g?.title ?? `申請 ${p.name} API Key`}</h1>
@@ -331,7 +534,7 @@ function renderGuide(id: ProviderId) {
           : `<p class="ok">驗證成功！Key 已存到「我的 Key」，可用模型 ${models.length} 個。</p>`;
       if (id === 'groq') await groqTestChat(key, models, out);
       if (id === 'elevenlabs') elevenTestVoice(key, out);
-      out.insertAdjacentHTML('beforeend', `<a class="btn" href="${back}">回首頁查看我的 Key</a>`);
+      out.insertAdjacentHTML('beforeend', `<a class="btn" href="${keysLink}">到「我的 Key」保管箱查看</a>`);
       input.value = '';
     } catch (e) {
       out.innerHTML = `<p class="err">${esc((e as Error).message)}</p>`;
@@ -414,9 +617,10 @@ function elevenTestVoice(key: string, out: HTMLElement) {
 
 // ---------- 路由 ----------
 function route() {
+  if (!location.hash.startsWith('#/keys')) editingId = null;
   const m = location.hash.match(/^#\/guide\/(\w+)/);
   if (m && m[1] in providers) renderGuide(m[1] as ProviderId);
-  else renderHome('', location.hash.startsWith('#/voice') ? 'voice' : 'brain');
+  else renderHome('', location.hash.startsWith('#/voice') ? 'voice' : location.hash.startsWith('#/keys') ? 'keys' : 'brain');
   window.scrollTo(0, 0);
 }
 
@@ -427,8 +631,8 @@ window.addEventListener('hashchange', route);
     const key = await finishOpenRouterLogin();
     if (key) {
       vault.add('openrouter', key);
-      location.hash = '#/';
-      renderHome(`<div class="card ok-banner">OpenRouter 連結成功！Key 已自動存到下方「我的 Key」。</div>`);
+      history.replaceState(null, '', location.pathname + location.search + '#/keys');
+      renderHome(`<div class="card ok-banner">OpenRouter 連結成功！Key 已自動存到「我的 Key」保管箱。</div>`, 'keys');
       return;
     }
   } catch (e) {

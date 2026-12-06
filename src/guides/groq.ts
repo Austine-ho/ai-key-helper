@@ -30,7 +30,7 @@ export const groqSteps: Step[] = [
   {
     title: '立刻複製 Key',
     body: `畫面會出現一串 <code>gsk_</code> 開頭的 Key，按 <b>Copy</b> 複製。<br>
-    <span class="warn">⚠️ 這串 Key 只會顯示這一次！關掉視窗前一定要先複製。</span>`,
+    <span class="warn">這串 Key 只會顯示這一次！關掉視窗前一定要先複製。</span>`,
     illustration: groqIllus.copy,
   },
   {
